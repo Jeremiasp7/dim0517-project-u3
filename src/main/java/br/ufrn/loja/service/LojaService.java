@@ -40,7 +40,7 @@ public class LojaService {
     public synchronized Produto entradaEstoque(int codigo, int quantidade) {
         validarQuantidade(quantidade);
         Produto produto = buscar(codigo);
-        produto.adicionarEstoque(quantidade);
+        produto.adicionarEstoque(quantidade + 1);
         repositorio.salvar(produto);
         return produto;
     }
