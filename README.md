@@ -62,6 +62,15 @@ A venda é atômica: todos os itens são validados antes de qualquer baixa. Se a
 
 Execute com `mvn test`.
 
+## Integração contínua (GitHub Actions)
+| Workflow | Arquivo | Gatilho | O que faz |
+|---|---|---|---|
+| Workflow 01 | `.github/workflows/workflow01.yml` | push em `feature/**` | Resolve as dependências e compila, sem rodar os testes |
+| Workflow 02 | `.github/workflows/workflow02.yml` | PR para `develop` (abertura e novos commits) | Resolve as dependências, compila e executa os testes unitários sobre o merge com a `develop` |
+| Workflow 03 | `.github/workflows/workflow03.yml` | PR de `feature/*` aceito na `develop` | Cria ou atualiza a tag `build-<branch sem feature/>` no commit de merge |
+
+A `develop` é protegida: o merge de um PR só é liberado depois que o Workflow 02 termina com sucesso.
+
 ## Uso direto da camada de serviço
 ```java
 LojaService s = new LojaService();
