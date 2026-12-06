@@ -49,12 +49,12 @@ curl -i -X POST localhost:8080/loja/venda -H "Content-Type: application/json" \
 | Cadastrar Produto | `POST /loja/produto` `{"codigo":123,"preco":59.90}` | `201` `{"codigo":123,"preco":59.90,"estoque":0}`; `409` se já existe; `400` |
 | Consultar Estoque | `GET /loja/produto/{codigo}/estoque` | `200` `{"codigo":123,"estoque":0}`; `404` se não existe |
 | Entrada de Estoque | `PUT /loja/produto/{codigo}/entrada` `{"quantidade":10}` | `200` `{"codigo":123,"estoque":10}`; `404` se não existe; `400` |
-| Saída de Estoque | `PUT /loja/produto/{codigo}/saida` `{"quantidade":5}` | `200` `{"codigo":123,"estoque":5}`; `404` se não existe; `400` |
-| Venda | `POST /loja/venda` `{"itens":[{"codigo":123,"quantidade":2},{"codigo":456,"quantidade":1}]}` | `201` `{"total":189.70,"itens":[{"codigo":123,"quantidade":2,"subtotal":119.80,"estoque":13},{"codigo":456,"quantidade":1,"subtotal":69.90,"estoque":7}]}`; `404` se algum produto não existe; `400` |
+| Saída de Estoque | `PUT /loja/produto/{codigo}/saida` `{"quantidade":5}` | `200` `{"codigo":123,"estoque":5}`; `404` se não existe; `409` se o estoque é insuficiente; `400` |
+| Venda | `POST /loja/venda` `{"itens":[{"codigo":123,"quantidade":2},{"codigo":456,"quantidade":1}]}` | `201` `{"total":189.70,"itens":[{"codigo":123,"quantidade":2,"subtotal":119.80,"estoque":13},{"codigo":456,"quantidade":1,"subtotal":69.90,"estoque":7}]}`; `404` se algum produto não existe; `409` se o estoque de algum produto é insuficiente; `400` |
 
-`400`: campo ausente ou com tipo inválido (ex.: `"abc"`, `2.5` em `codigo` ou `quantidade`), preço negativo, quantidade menor ou igual a zero, venda maior que o estoque disponível, ou lista de itens ausente ou vazia. Em caso de erro, nenhum estoque é alterado.
+`400`: campo ausente ou com tipo inválido (ex.: `"abc"`, `2.5` em `codigo` ou `quantidade`), preço negativo, quantidade menor ou igual a zero, ou lista de itens ausente ou vazia. Em caso de erro, nenhum estoque é alterado.
 
-A saída de estoque pode deixar o saldo negativo.
+`409` por estoque insuficiente: a saída de estoque e a venda não podem deixar o estoque de nenhum produto negativo. A resposta é `{"erro":"Estoque insuficiente para o produto 123"}` e nenhum estoque é alterado.
 
 A venda é atômica: todos os itens são validados antes de qualquer baixa. Se algum item for inválido, o estoque de nenhum produto é alterado.
 

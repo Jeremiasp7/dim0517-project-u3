@@ -45,10 +45,13 @@ public class LojaService {
         return produto;
     }
 
-    /** Subtrai a quantidade informada do estoque do produto, permitindo saldo negativo. */
+    /** Subtrai a quantidade informada do estoque do produto, sem deixar o saldo negativo. */
     public synchronized Produto saidaEstoque(int codigo, int quantidade) {
         validarQuantidade(quantidade);
         Produto produto = buscar(codigo);
+        if (produto.getEstoque() < quantidade) {
+            throw new EstoqueInsuficienteException(codigo);
+        }
         produto.removerEstoque(quantidade);
         repositorio.salvar(produto);
         return produto;
@@ -78,8 +81,7 @@ public class LojaService {
         for (Map.Entry<Integer, Long> entrada : quantidadePorProduto.entrySet()) {
             Produto produto = produtos.get(entrada.getKey());
             if (produto.getEstoque() < entrada.getValue()) {
-                throw new EstoqueInsuficienteException(
-                        entrada.getKey(), produto.getEstoque(), entrada.getValue());
+                throw new EstoqueInsuficienteException(entrada.getKey());
             }
         }
 
