@@ -20,13 +20,21 @@ public class LojaService {
 
     /** Cria um produto com o código e preço informados e estoque zero. */
     public synchronized Produto cadastrarProduto(int codigo, BigDecimal preco) {
+        return cadastrarProduto(codigo, preco, CategoriaProduto.NORMAL);
+    }
+
+    /** Cria um produto com o código, preço e categoria informados e estoque zero. */
+    public synchronized Produto cadastrarProduto(int codigo, BigDecimal preco, CategoriaProduto categoriaProduto) {
         if (preco == null || preco.signum() < 0) {
             throw new DadosInvalidosException("O preço deve ser maior ou igual a zero");
         }
         if (repositorio.buscarPorCodigo(codigo).isPresent()) {
             throw new ProdutoJaExisteException(codigo);
         }
-        Produto produto = new Produto(codigo, preco);
+        CategoriaProduto categoria = categoriaProduto == null ? CategoriaProduto.NORMAL : categoriaProduto;
+        Produto produto = categoria == CategoriaProduto.DESTAQUE
+                ? new ProdutoDestaque(codigo, preco)
+                : new Produto(codigo, preco, categoria);
         repositorio.salvar(produto);
         return produto;
     }
@@ -81,6 +89,10 @@ public class LojaService {
                 throw new EstoqueInsuficienteException(
                         entrada.getKey(), produto.getEstoque(), entrada.getValue());
             }
+            produto.validarVenda(entrada.getValue());
+        }
+        for (Map.Entry<Integer, Long> entrada : quantidadePorProduto.entrySet()) {
+            produtos.get(entrada.getKey()).registrarVenda(entrada.getValue());
         }
 
         BigDecimal total = BigDecimal.ZERO;
@@ -91,7 +103,8 @@ public class LojaService {
             repositorio.salvar(produto);
             BigDecimal subtotal = produto.getPreco().multiply(BigDecimal.valueOf(item.quantidade()));
             total = total.add(subtotal);
-            vendidos.add(new ItemVendido(item.codigo(), item.quantidade(), subtotal, produto.getEstoque()));
+            vendidos.add(new ItemVendido(item.codigo(), item.quantidade(), subtotal, produto.getEstoque(),
+                    produto.getPontuacaoPopularidade()));
         }
         return new Venda(total, vendidos);
     }
