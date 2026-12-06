@@ -2,6 +2,7 @@ package br.ufrn.loja.api;
 
 import br.ufrn.loja.service.CategoriaProduto;
 import br.ufrn.loja.service.DadosInvalidosException;
+import br.ufrn.loja.service.EstoqueInsuficienteException;
 import br.ufrn.loja.service.ItemVenda;
 import br.ufrn.loja.service.ItemVendido;
 import br.ufrn.loja.service.LojaService;
@@ -117,7 +118,7 @@ public class LojaController implements HttpHandler {
         } catch (ProdutoNaoEncontradoException e) {
             status = 404;
             corpo = mapa("erro", e.getMessage());
-        } catch (ProdutoJaExisteException e) {
+        } catch (ProdutoJaExisteException | EstoqueInsuficienteException e) {
             status = 409;
             corpo = mapa("erro", e.getMessage());
         } catch (RuntimeException e) {

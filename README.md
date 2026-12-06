@@ -64,12 +64,12 @@ curl -i -X PUT localhost:8080/loja/produto/reajuste -H "Content-Type: applicatio
 | Reajustar importados | `PUT /loja/produto/reajuste` `{"taxa":10.5}` | `200` `{"produtos":[{"codigo":456,"preco":221.00}]}`; lista apenas produtos importados; `400` se a taxa estiver ausente, inválida ou negativa |
 | Consultar Estoque | `GET /loja/produto/{codigo}/estoque` | `200` `{"codigo":123,"estoque":0}`; `404` se não existe |
 | Entrada de Estoque | `PUT /loja/produto/{codigo}/entrada` `{"quantidade":10}` | `200` `{"codigo":123,"estoque":10}`; `404` se não existe; `400` |
-| Saída de Estoque | `PUT /loja/produto/{codigo}/saida` `{"quantidade":5}` | `200` `{"codigo":123,"estoque":5}`; `404` se não existe; `400` |
-| Venda | `POST /loja/venda` `{"itens":[{"codigo":123,"quantidade":2},{"codigo":456,"quantidade":1}]}` | `201`; inclui a pontuação de popularidade apenas nos itens de produtos `DESTAQUE`; `404` se algum produto não existe; `400` |
+| Saída de Estoque | `PUT /loja/produto/{codigo}/saida` `{"quantidade":5}` | `200` `{"codigo":123,"estoque":5}`; `404` se não existe; `409` se o estoque é insuficiente; `400` |
+| Venda | `POST /loja/venda` `{"itens":[{"codigo":123,"quantidade":2},{"codigo":456,"quantidade":1}]}` | `201`; inclui a pontuação de popularidade apenas nos itens de produtos `DESTAQUE`; `404` se algum produto não existe; `409` se o estoque de algum produto é insuficiente; `400` |
 
-`400`: campo ausente ou com tipo inválido (ex.: `"abc"`, `2.5` em `codigo` ou `quantidade`), preço negativo, quantidade menor ou igual a zero, venda maior que o estoque disponível, ou lista de itens ausente ou vazia. Em caso de erro, nenhum estoque é alterado.
+`400`: campo ausente ou com tipo inválido (ex.: `"abc"`, `2.5` em `codigo` ou `quantidade`), preço negativo, quantidade menor ou igual a zero, ou lista de itens ausente ou vazia. Em caso de erro, nenhum estoque é alterado.
 
-A saída de estoque pode deixar o saldo negativo.
+`409` por estoque insuficiente: a saída de estoque e a venda não podem deixar o estoque de nenhum produto negativo. A resposta é `{"erro":"Estoque insuficiente para o produto 123"}` e nenhum estoque é alterado.
 
 A venda é atômica: todos os itens são validados antes de qualquer baixa. Se algum item for inválido, o estoque de nenhum produto é alterado.
 

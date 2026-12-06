@@ -194,14 +194,35 @@ class LojaServiceTest {
     }
 
     @Test
-    void permiteSaidaMaiorQueEstoqueEDeixaSaldoNegativo() {
+    void rejeitaSaidaMaiorQueEstoqueEPreservaSaldo() {
         loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL);
         loja.entradaEstoque(123, 3);
 
-        Produto produto = loja.saidaEstoque(123, 5);
+        EstoqueInsuficienteException erro = assertThrows(EstoqueInsuficienteException.class,
+                () -> loja.saidaEstoque(123, 5));
 
-        assertEquals(-2, produto.getEstoque());
-        assertEquals(-2, loja.consultarEstoque(123));
+        assertEquals("Estoque insuficiente para o produto 123", erro.getMessage());
+        assertEquals(3, loja.consultarEstoque(123));
+    }
+
+    @Test
+    void permiteSaidaIgualAoEstoqueEZeraSaldo() {
+        loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL);
+        loja.entradaEstoque(123, 3);
+
+        Produto produto = loja.saidaEstoque(123, 3);
+
+        assertEquals(0, produto.getEstoque());
+        assertEquals(0, loja.consultarEstoque(123));
+    }
+
+    @Test
+    void rejeitaSaidaDeProdutoSemEstoque() {
+        loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL);
+
+        assertThrows(EstoqueInsuficienteException.class, () -> loja.saidaEstoque(123, 1));
+
+        assertEquals(0, loja.consultarEstoque(123));
     }
 
     @Test
@@ -232,6 +253,46 @@ class LojaServiceTest {
 
         assertEquals(10, loja.consultarEstoque(123));
         assertEquals(7, loja.consultarEstoque(456));
+    }
+
+    @Test
+    void rejeitaVendaMaiorQueEstoqueEPreservaEstoqueDeTodosOsItens() {
+        loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL);
+        loja.cadastrarProduto(456, BigDecimal.TEN, CategoriaProduto.NORMAL);
+        loja.entradaEstoque(123, 10);
+        loja.entradaEstoque(456, 2);
+
+        List<ItemVenda> itens = List.of(new ItemVenda(123, 4), new ItemVenda(456, 3));
+
+        EstoqueInsuficienteException erro = assertThrows(EstoqueInsuficienteException.class,
+                () -> loja.realizarVenda(itens));
+
+        assertEquals("Estoque insuficiente para o produto 456", erro.getMessage());
+        assertEquals(10, loja.consultarEstoque(123));
+        assertEquals(2, loja.consultarEstoque(456));
+    }
+
+    @Test
+    void rejeitaVendaQuandoItensRepetidosSomamMaisQueEstoque() {
+        loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL);
+        loja.entradaEstoque(123, 5);
+
+        List<ItemVenda> itens = List.of(new ItemVenda(123, 3), new ItemVenda(123, 3));
+
+        assertThrows(EstoqueInsuficienteException.class, () -> loja.realizarVenda(itens));
+
+        assertEquals(5, loja.consultarEstoque(123));
+    }
+
+    @Test
+    void permiteVendaIgualAoEstoqueEZeraSaldo() {
+        loja.cadastrarProduto(123, new BigDecimal("2.50"), CategoriaProduto.NORMAL);
+        loja.entradaEstoque(123, 4);
+
+        Venda venda = loja.realizarVenda(List.of(new ItemVenda(123, 4)));
+
+        assertEquals(new BigDecimal("10.00"), venda.total());
+        assertEquals(0, loja.consultarEstoque(123));
     }
 
     @Test
