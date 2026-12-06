@@ -1,5 +1,6 @@
 package br.ufrn.loja.api;
 
+import br.ufrn.loja.service.CategoriaProduto;
 import br.ufrn.loja.service.DadosInvalidosException;
 import br.ufrn.loja.service.ItemVenda;
 import br.ufrn.loja.service.ItemVendido;
@@ -51,9 +52,12 @@ public class LojaController implements HttpHandler {
                 Map<String, Object> req = lerCorpo(ex);
                 int codigo = inteiro(req, "codigo");
                 BigDecimal preco = decimal(req, "preco");
-                Produto p = service.cadastrarProduto(codigo, preco);
+                CategoriaProduto categoria = categoriaDoCadastro(req);
+                Produto p = service.cadastrarProduto(codigo, preco, categoria);
                 status = 201;
-                corpo = mapa("codigo", p.getCodigo(), "preco", p.getPreco(), "estoque", p.getEstoque());
+                corpo = mapa("codigo", p.getCodigo(), "preco", p.getPreco(),
+                        "estoque", p.getEstoque(), "tipo", p.getCategoria().name(),
+                        "pontuacaoPopularidade", p.getPontuacaoPopularidade());
 
             } else if ((m = ESTOQUE.matcher(path)).matches()) {
                 exigirMetodo(metodo, "GET");
@@ -151,6 +155,22 @@ public class LojaController implements HttpHandler {
         return numero(req, campo);
     }
 
+    private CategoriaProduto categoriaDoCadastro(Map<String, Object> req) {
+        if (!req.containsKey("tipo")) return CategoriaProduto.NORMAL;
+
+        Object valor = req.get("tipo");
+        if (!(valor instanceof String)) {
+            throw new RequisicaoInvalidaException(
+                    "Campo 'tipo' deve ser NORMAL, DESTAQUE ou IMPORTADO");
+        }
+        try {
+            return CategoriaProduto.valueOf((String) valor);
+        } catch (IllegalArgumentException e) {
+            throw new RequisicaoInvalidaException(
+                    "Campo 'tipo' deve ser NORMAL, DESTAQUE ou IMPORTADO");
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private List<ItemVenda> itensDaVenda(Map<String, Object> req) {
         Object valor = req.get("itens");
@@ -169,7 +189,8 @@ public class LojaController implements HttpHandler {
         List<Object> itens = new ArrayList<>();
         for (ItemVendido item : venda.itens()) {
             itens.add(mapa("codigo", item.codigo(), "quantidade", item.quantidade(),
-                    "subtotal", item.subtotal(), "estoque", item.estoque()));
+                    "subtotal", item.subtotal(), "estoque", item.estoque(),
+                    "pontuacaoPopularidade", item.pontuacaoPopularidade()));
         }
         return mapa("total", venda.total(), "itens", itens);
     }

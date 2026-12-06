@@ -27,6 +27,16 @@ java -jar target/loja-virtual-1.0.0.jar [porta]   # padrão 8080
 curl -i -X POST localhost:8080/loja/produto -H "Content-Type: application/json" \
      -d '{"codigo":123,"preco":59.90}'
 
+# Cadastrar produto com categoria opcional
+curl -i -X POST localhost:8080/loja/produto -H "Content-Type: application/json" \
+     -d '{"codigo":456,"preco":39.90,"tipo":"DESTAQUE"}'
+
+# Testar a pontuação: Destaque começa com 10 e venda de 54 unidades deve resultar em 15
+curl.exe -i -X POST http://localhost:8080/loja/produto -H "Content-Type: application/json" -d '{"codigo":789,"preco":10.00,"tipo":"DESTAQUE"}'
+curl.exe -i -X PUT http://localhost:8080/loja/produto/789/entrada -H "Content-Type: application/json" -d '{"quantidade":54}'
+curl.exe -i -X POST http://localhost:8080/loja/venda -H "Content-Type: application/json" -d '{"itens":[{"codigo":789,"quantidade":54}]}'
+# A resposta da venda deve conter "pontuacaoPopularidade":15
+
 # Consultar estoque
 curl -i localhost:8080/loja/produto/123/estoque
 
@@ -46,17 +56,19 @@ curl -i -X POST localhost:8080/loja/venda -H "Content-Type: application/json" \
 ## Endpoints
 | Operação | Requisição | Resposta |
 |---|---|---|
-| Cadastrar Produto | `POST /loja/produto` `{"codigo":123,"preco":59.90}` | `201` `{"codigo":123,"preco":59.90,"estoque":0}`; `409` se já existe; `400` |
+| Cadastrar Produto | `POST /loja/produto` `{"codigo":123,"preco":59.90,"tipo":"DESTAQUE"}` (`tipo` opcional: `NORMAL`, `DESTAQUE` ou `IMPORTADO`; padrão `NORMAL`) | `201` `{"codigo":123,"preco":59.90,"estoque":0,"tipo":"DESTAQUE","pontuacaoPopularidade":10}`; `409` se já existe; `400` se o tipo for inválido |
 | Consultar Estoque | `GET /loja/produto/{codigo}/estoque` | `200` `{"codigo":123,"estoque":0}`; `404` se não existe |
 | Entrada de Estoque | `PUT /loja/produto/{codigo}/entrada` `{"quantidade":10}` | `200` `{"codigo":123,"estoque":10}`; `404` se não existe; `400` |
 | Saída de Estoque | `PUT /loja/produto/{codigo}/saida` `{"quantidade":5}` | `200` `{"codigo":123,"estoque":5}`; `404` se não existe; `400` |
-| Venda | `POST /loja/venda` `{"itens":[{"codigo":123,"quantidade":2},{"codigo":456,"quantidade":1}]}` | `201` `{"total":189.70,"itens":[{"codigo":123,"quantidade":2,"subtotal":119.80,"estoque":13},{"codigo":456,"quantidade":1,"subtotal":69.90,"estoque":7}]}`; `404` se algum produto não existe; `400` |
+| Venda | `POST /loja/venda` `{"itens":[{"codigo":123,"quantidade":2},{"codigo":456,"quantidade":1}]}` | `201` inclui a pontuação de popularidade atual em cada item; `404` se algum produto não existe; `400` |
 
 `400`: campo ausente ou com tipo inválido (ex.: `"abc"`, `2.5` em `codigo` ou `quantidade`), preço negativo, quantidade menor ou igual a zero, venda maior que o estoque disponível, ou lista de itens ausente ou vazia. Em caso de erro, nenhum estoque é alterado.
 
 A saída de estoque pode deixar o saldo negativo.
 
 A venda é atômica: todos os itens são validados antes de qualquer baixa. Se algum item for inválido, o estoque de nenhum produto é alterado.
+
+Produtos `DESTAQUE` começam com 10 pontos de popularidade e recebem um ponto para cada 10 unidades vendidas em uma venda (por exemplo, 54 unidades rendem 5 pontos). As frações não são acumuladas entre vendas; produtos das outras categorias permanecem com 0 pontos.
 
 ## Testes unitários
 
@@ -74,7 +86,7 @@ A `develop` é protegida: o merge de um PR só é liberado depois que o Workflow
 ## Uso direto da camada de serviço
 ```java
 LojaService s = new LojaService();
-s.cadastrarProduto(123, new BigDecimal("59.90"));
+s.cadastrarProduto(123, new BigDecimal("59.90"), CategoriaProduto.DESTAQUE);
 int estoque = s.consultarEstoque(123);
 s.entradaEstoque(123, 10);
 s.saidaEstoque(123, 5);
