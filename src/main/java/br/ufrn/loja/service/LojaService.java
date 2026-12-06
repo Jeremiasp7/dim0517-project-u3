@@ -2,9 +2,11 @@ package br.ufrn.loja.service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 
 public class LojaService {
@@ -32,11 +34,32 @@ public class LojaService {
             throw new ProdutoJaExisteException(codigo);
         }
         CategoriaProduto categoria = categoriaProduto == null ? CategoriaProduto.NORMAL : categoriaProduto;
-        Produto produto = categoria == CategoriaProduto.DESTAQUE
-                ? new ProdutoDestaque(codigo, preco)
-                : new Produto(codigo, preco, categoria);
+        Produto produto = switch (categoria) {
+            case DESTAQUE -> new ProdutoDestaque(codigo, preco);
+            case IMPORTADO -> new ProdutoImportado(codigo, preco);
+            case NORMAL -> new Produto(codigo, preco, categoria);
+        };
         repositorio.salvar(produto);
         return produto;
+    }
+
+    /** Reajusta os preços de todos os produtos importados cadastrados. */
+    public synchronized List<ProdutoImportado> reajustarPrecosImportados(BigDecimal taxaPercentual) {
+        if (taxaPercentual == null || taxaPercentual.signum() < 0) {
+            throw new DadosInvalidosException("A taxa deve ser maior ou igual a zero");
+        }
+
+        List<ProdutoImportado> importados = repositorio.listarTodos().stream()
+                .filter(ProdutoImportado.class::isInstance)
+                .map(ProdutoImportado.class::cast)
+                .sorted(Comparator.comparingInt(ProdutoImportado::getCodigo))
+                .collect(Collectors.toList());
+
+        for (ProdutoImportado produto : importados) {
+            produto.reajustarPreco(taxaPercentual);
+            repositorio.salvar(produto);
+        }
+        return List.copyOf(importados);
     }
 
     /** Retorna a quantidade em estoque do produto. */
@@ -103,8 +126,11 @@ public class LojaService {
             repositorio.salvar(produto);
             BigDecimal subtotal = produto.getPreco().multiply(BigDecimal.valueOf(item.quantidade()));
             total = total.add(subtotal);
+            Integer pontuacaoPopularidade = produto instanceof ProdutoDestaque
+                    ? produto.getPontuacaoPopularidade()
+                    : null;
             vendidos.add(new ItemVendido(item.codigo(), item.quantidade(), subtotal, produto.getEstoque(),
-                    produto.getPontuacaoPopularidade()));
+                    pontuacaoPopularidade));
         }
         return new Venda(total, vendidos);
     }

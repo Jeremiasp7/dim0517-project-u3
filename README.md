@@ -51,16 +51,21 @@ curl -i -X PUT localhost:8080/loja/produto/123/saida -H "Content-Type: applicati
 # Venda
 curl -i -X POST localhost:8080/loja/venda -H "Content-Type: application/json" \
      -d '{"itens":[{"codigo":123,"quantidade":2},{"codigo":456,"quantidade":1}]}'
+
+# Reajustar todos os produtos importados em 10,5%
+curl -i -X PUT localhost:8080/loja/produto/reajuste -H "Content-Type: application/json" \
+     -d '{"taxa":10.5}'
 ```
 
 ## Endpoints
 | Operação | Requisição | Resposta |
 |---|---|---|
 | Cadastrar Produto | `POST /loja/produto` `{"codigo":123,"preco":59.90,"tipo":"DESTAQUE"}` (`tipo` opcional: `NORMAL`, `DESTAQUE` ou `IMPORTADO`; padrão `NORMAL`) | `201` `{"codigo":123,"preco":59.90,"estoque":0,"tipo":"DESTAQUE","pontuacaoPopularidade":10}`; `409` se já existe; `400` se o tipo for inválido |
+| Reajustar importados | `PUT /loja/produto/reajuste` `{"taxa":10.5}` | `200` `{"produtos":[{"codigo":456,"preco":221.00}]}`; lista apenas produtos importados; `400` se a taxa estiver ausente, inválida ou negativa |
 | Consultar Estoque | `GET /loja/produto/{codigo}/estoque` | `200` `{"codigo":123,"estoque":0}`; `404` se não existe |
 | Entrada de Estoque | `PUT /loja/produto/{codigo}/entrada` `{"quantidade":10}` | `200` `{"codigo":123,"estoque":10}`; `404` se não existe; `400` |
 | Saída de Estoque | `PUT /loja/produto/{codigo}/saida` `{"quantidade":5}` | `200` `{"codigo":123,"estoque":5}`; `404` se não existe; `400` |
-| Venda | `POST /loja/venda` `{"itens":[{"codigo":123,"quantidade":2},{"codigo":456,"quantidade":1}]}` | `201` inclui a pontuação de popularidade atual em cada item; `404` se algum produto não existe; `400` |
+| Venda | `POST /loja/venda` `{"itens":[{"codigo":123,"quantidade":2},{"codigo":456,"quantidade":1}]}` | `201`; inclui a pontuação de popularidade apenas nos itens de produtos `DESTAQUE`; `404` se algum produto não existe; `400` |
 
 `400`: campo ausente ou com tipo inválido (ex.: `"abc"`, `2.5` em `codigo` ou `quantidade`), preço negativo, quantidade menor ou igual a zero, venda maior que o estoque disponível, ou lista de itens ausente ou vazia. Em caso de erro, nenhum estoque é alterado.
 
@@ -68,7 +73,9 @@ A saída de estoque pode deixar o saldo negativo.
 
 A venda é atômica: todos os itens são validados antes de qualquer baixa. Se algum item for inválido, o estoque de nenhum produto é alterado.
 
-Produtos `DESTAQUE` começam com 10 pontos de popularidade e recebem um ponto para cada 10 unidades vendidas em uma venda (por exemplo, 54 unidades rendem 5 pontos). As frações não são acumuladas entre vendas; produtos das outras categorias permanecem com 0 pontos.
+Produtos `DESTAQUE` começam com 10 pontos de popularidade e recebem um ponto para cada 10 unidades vendidas em uma venda (por exemplo, 54 unidades rendem 5 pontos). As frações não são acumuladas entre vendas. A pontuação só é retornada para produtos `DESTAQUE`.
+
+O reajuste aplica a taxa percentual ao preço atual de cada produto `IMPORTADO`; os novos preços são arredondados para duas casas decimais (`HALF_UP`). A taxa deve ser maior ou igual a zero.
 
 ## Testes unitários
 
