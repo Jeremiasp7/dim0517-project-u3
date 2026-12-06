@@ -11,6 +11,8 @@ import java.net.http.HttpResponse;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -293,6 +295,68 @@ class LojaServiceTest {
 
         assertEquals(new BigDecimal("10.00"), venda.total());
         assertEquals(0, loja.consultarEstoque(123));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-0.01", "-1", "-59.90"})
+    void rejeitaCadastroComPrecoNegativoSemCriarProduto(String preco) {
+        assertThrows(DadosInvalidosException.class,
+                () -> loja.cadastrarProduto(123, new BigDecimal(preco), CategoriaProduto.NORMAL));
+
+        assertThrows(ProdutoNaoEncontradoException.class, () -> loja.consultarEstoque(123));
+    }
+
+    @Test
+    void rejeitaCadastroSemPrecoSemCriarProduto() {
+        assertThrows(DadosInvalidosException.class, () -> loja.cadastrarProduto(123, null, CategoriaProduto.NORMAL));
+
+        assertThrows(ProdutoNaoEncontradoException.class, () -> loja.consultarEstoque(123));
+    }
+
+    @Test
+    void permiteCadastroComPrecoZero() {
+        Produto produto = loja.cadastrarProduto(123, BigDecimal.ZERO, CategoriaProduto.NORMAL);
+
+        assertEquals(BigDecimal.ZERO, produto.getPreco());
+        assertEquals(0, loja.consultarEstoque(123));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1, -10})
+    void rejeitaEntradaComQuantidadeNaoPositivaEPreservaEstoque(int quantidade) {
+        loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL);
+        loja.entradaEstoque(123, 5);
+
+        assertThrows(DadosInvalidosException.class, () -> loja.entradaEstoque(123, quantidade));
+
+        assertEquals(5, loja.consultarEstoque(123));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1, -10})
+    void rejeitaSaidaComQuantidadeNaoPositivaEPreservaEstoque(int quantidade) {
+        loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL);
+        loja.entradaEstoque(123, 5);
+
+        assertThrows(DadosInvalidosException.class, () -> loja.saidaEstoque(123, quantidade));
+
+        assertEquals(5, loja.consultarEstoque(123));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1, -10})
+    void rejeitaVendaComQuantidadeNaoPositivaEPreservaEstoqueDeTodosOsItens(int quantidade) {
+        loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL);
+        loja.cadastrarProduto(456, BigDecimal.TEN, CategoriaProduto.NORMAL);
+        loja.entradaEstoque(123, 10);
+        loja.entradaEstoque(456, 7);
+
+        List<ItemVenda> itens = List.of(new ItemVenda(123, 2), new ItemVenda(456, quantidade));
+
+        assertThrows(DadosInvalidosException.class, () -> loja.realizarVenda(itens));
+
+        assertEquals(10, loja.consultarEstoque(123));
+        assertEquals(7, loja.consultarEstoque(456));
     }
 
     @Test
