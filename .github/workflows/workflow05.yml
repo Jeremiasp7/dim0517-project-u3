@@ -1,0 +1,93 @@
+name: Workflow 05
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  main:
+    name: Testes unitários e API REST
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verificar branch de origem
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          if [[ "$BRANCH" != release/* && "$BRANCH" != hotfix/* ]]; then
+            echo "::error::A branch de origem '$BRANCH' é inválida"
+            exit 1
+          fi
+          echo "Branch de origem válida: $BRANCH"
+
+      - name: Checkout do commit do PR
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Resolver dependências
+        run: mvn -B dependency:resolve
+
+      - name: Compilar o sistema
+        run: mvn -B compile
+
+      - name: Executar testes unitários
+        run: mvn -B test -DfailIfNoTests=true
+
+      - name: Construir a imagem Docker
+        run: docker build -t loja-virtual .
+
+      - name: Iniciar o container
+        run: |
+          docker run -d --name loja-api -p 8080:8080 loja-virtual
+          curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8080/loja/produto/123/estoque
+
+      - name: Testar POST /loja/produto
+        run: |
+          status=$(curl -sS -o res.json -w '%{http_code}' -X POST http://localhost:8080/loja/produto -H 'Content-Type: application/json' -d '{"codigo":123,"preco":10.00}')
+          cat res.json
+          test "$status" = 201
+          jq -e '. == {"codigo":123,"preco":10.00,"estoque":0}' res.json
+
+      - name: Testar GET estoque
+        run: |
+          status=$(curl -sS -o res.json -w '%{http_code}' http://localhost:8080/loja/produto/123/estoque)
+          cat res.json
+          test "$status" = 200
+          jq -e '. == {"codigo":123,"estoque":0}' res.json
+
+      - name: Testar PUT entrada
+        run: |
+          status=$(curl -sS -o res.json -w '%{http_code}' -X PUT http://localhost:8080/loja/produto/123/entrada -H 'Content-Type: application/json' -d '{"quantidade":5}')
+          cat res.json
+          test "$status" = 200
+          jq -e '. == {"codigo":123,"estoque":99}' res.json
+
+      - name: Testar PUT saida
+        run: |
+          status=$(curl -sS -o res.json -w '%{http_code}' -X PUT http://localhost:8080/loja/produto/123/saida -H 'Content-Type: application/json' -d '{"quantidade":2}')
+          cat res.json
+          test "$status" = 200
+          jq -e '. == {"codigo":123,"estoque":3}' res.json
+
+      - name: Testar POST /loja/venda
+        run: |
+          status=$(curl -sS -o res.json -w '%{http_code}' -X POST http://localhost:8080/loja/venda -H 'Content-Type: application/json' -d '{"itens":[{"codigo":123,"quantidade":2}]}')
+          cat res.json
+          test "$status" = 201
+          jq -e '. == {"total":20.00,"itens":[{"codigo":123,"quantidade":2,"subtotal":20.00,"estoque":1}]}' res.json
+
+      - name: Mostrar logs em caso de falha
+        if: failure()
+        run: docker logs loja-api || true
