@@ -1,11 +1,14 @@
 package br.ufrn.loja.api;
 
+import br.ufrn.loja.service.CategoriaProduto;
 import br.ufrn.loja.service.DadosInvalidosException;
 import br.ufrn.loja.service.EstoqueInsuficienteException;
 import br.ufrn.loja.service.ItemVenda;
 import br.ufrn.loja.service.ItemVendido;
 import br.ufrn.loja.service.LojaService;
 import br.ufrn.loja.service.Produto;
+import br.ufrn.loja.service.ProdutoDestaque;
+import br.ufrn.loja.service.ProdutoImportado;
 import br.ufrn.loja.service.ProdutoJaExisteException;
 import br.ufrn.loja.service.ProdutoNaoEncontradoException;
 import br.ufrn.loja.service.Venda;
@@ -27,6 +30,7 @@ import java.util.regex.Pattern;
 
 public class LojaController implements HttpHandler {
     private static final Pattern POST_PRODUTO = Pattern.compile("^/loja/produto/?$");
+    private static final Pattern REAJUSTE = Pattern.compile("^/loja/produto/reajuste/?$");
     private static final Pattern ESTOQUE = Pattern.compile("^/loja/produto/([^/]+)/estoque/?$");
     private static final Pattern ENTRADA = Pattern.compile("^/loja/produto/([^/]+)/entrada/?$");
     private static final Pattern SAIDA = Pattern.compile("^/loja/produto/([^/]+)/saida/?$");
@@ -47,14 +51,30 @@ public class LojaController implements HttpHandler {
             String metodo = ex.getRequestMethod();
             Matcher m;
 
-            if (POST_PRODUTO.matcher(path).matches()) {
+            if (REAJUSTE.matcher(path).matches()) {
+                exigirMetodo(metodo, "PUT");
+                BigDecimal taxa = decimal(lerCorpo(ex), "taxa");
+                List<Object> produtos = new ArrayList<>();
+                for (ProdutoImportado produto : service.reajustarPrecosImportados(taxa)) {
+                    produtos.add(mapa("codigo", produto.getCodigo(), "preco", produto.getPreco()));
+                }
+                status = 200;
+                corpo = mapa("produtos", produtos);
+
+            } else if (POST_PRODUTO.matcher(path).matches()) {
                 exigirMetodo(metodo, "POST");
                 Map<String, Object> req = lerCorpo(ex);
                 int codigo = inteiro(req, "codigo");
                 BigDecimal preco = decimal(req, "preco");
-                Produto p = service.cadastrarProduto(codigo, preco);
+                CategoriaProduto categoria = categoriaDoCadastro(req);
+                Produto p = service.cadastrarProduto(codigo, preco, categoria);
                 status = 201;
-                corpo = mapa("codigo", p.getCodigo(), "preco", p.getPreco(), "estoque", p.getEstoque());
+                Map<String, Object> produtoJson = mapa("codigo", p.getCodigo(), "preco", p.getPreco(),
+                        "estoque", p.getEstoque(), "tipo", p.getCategoria().name());
+                if (p instanceof ProdutoDestaque) {
+                    produtoJson.put("pontuacaoPopularidade", p.getPontuacaoPopularidade());
+                }
+                corpo = produtoJson;
 
             } else if ((m = ESTOQUE.matcher(path)).matches()) {
                 exigirMetodo(metodo, "GET");
@@ -152,6 +172,22 @@ public class LojaController implements HttpHandler {
         return numero(req, campo);
     }
 
+    private CategoriaProduto categoriaDoCadastro(Map<String, Object> req) {
+        if (!req.containsKey("tipo")) return CategoriaProduto.NORMAL;
+
+        Object valor = req.get("tipo");
+        if (!(valor instanceof String)) {
+            throw new RequisicaoInvalidaException(
+                    "Campo 'tipo' deve ser NORMAL, DESTAQUE ou IMPORTADO");
+        }
+        try {
+            return CategoriaProduto.valueOf((String) valor);
+        } catch (IllegalArgumentException e) {
+            throw new RequisicaoInvalidaException(
+                    "Campo 'tipo' deve ser NORMAL, DESTAQUE ou IMPORTADO");
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private List<ItemVenda> itensDaVenda(Map<String, Object> req) {
         Object valor = req.get("itens");
@@ -169,8 +205,12 @@ public class LojaController implements HttpHandler {
     private Map<String, Object> corpoDaVenda(Venda venda) {
         List<Object> itens = new ArrayList<>();
         for (ItemVendido item : venda.itens()) {
-            itens.add(mapa("codigo", item.codigo(), "quantidade", item.quantidade(),
-                    "subtotal", item.subtotal(), "estoque", item.estoque()));
+            Map<String, Object> itemJson = mapa("codigo", item.codigo(), "quantidade", item.quantidade(),
+                    "subtotal", item.subtotal(), "estoque", item.estoque());
+            if (item.pontuacaoPopularidade() != null) {
+                itemJson.put("pontuacaoPopularidade", item.pontuacaoPopularidade());
+            }
+            itens.add(itemJson);
         }
         return mapa("total", venda.total(), "itens", itens);
     }
