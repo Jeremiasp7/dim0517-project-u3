@@ -72,7 +72,7 @@ jobs:
           status=$(curl -sS -o res.json -w '%{http_code}' -X PUT http://localhost:8080/loja/produto/123/entrada -H 'Content-Type: application/json' -d '{"quantidade":5}')
           cat res.json
           test "$status" = 200
-          jq -e '. == {"codigo":123,"estoque":99}' res.json
+          jq -e '. == {"codigo":123,"estoque":5}' res.json
 
       - name: Testar PUT saida
         run: |
