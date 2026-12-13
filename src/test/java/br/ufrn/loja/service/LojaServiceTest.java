@@ -176,6 +176,35 @@ class LojaServiceTest {
     }
 
     @Test
+    void rejeitaVendaComProdutoRepetidoAcimaDoEstoqueEPreservaEstoqueDeTodosOsItens() {
+        loja.cadastrarProduto(123, new BigDecimal("59.90"));
+        loja.cadastrarProduto(456, BigDecimal.TEN);
+        loja.entradaEstoque(123, 8);
+        loja.entradaEstoque(456, 3);
+
+        List<ItemVenda> itens = List.of(
+                new ItemVenda(123, 5), new ItemVenda(456, 1), new ItemVenda(123, 5));
+
+        EstoqueInsuficienteException erro =
+                assertThrows(EstoqueInsuficienteException.class, () -> loja.realizarVenda(itens));
+
+        assertEquals("Estoque insuficiente para o produto 123", erro.getMessage());
+        assertEquals(8, loja.consultarEstoque(123));
+        assertEquals(3, loja.consultarEstoque(456));
+    }
+
+    @Test
+    void permiteVendaQuandoItensRepetidosSomamExatamenteOEstoque() {
+        loja.cadastrarProduto(123, new BigDecimal("2.50"));
+        loja.entradaEstoque(123, 8);
+
+        Venda venda = loja.realizarVenda(List.of(new ItemVenda(123, 5), new ItemVenda(123, 3)));
+
+        assertEquals(new BigDecimal("20.00"), venda.total());
+        assertEquals(0, loja.consultarEstoque(123));
+    }
+
+    @Test
     void permiteVendaIgualAoEstoqueEZeraSaldo() {
         loja.cadastrarProduto(123, new BigDecimal("2.50"));
         loja.entradaEstoque(123, 4);
