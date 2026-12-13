@@ -1,0 +1,36 @@
+name: Workflow 03
+
+on:
+  pull_request:
+    branches: [develop]
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  marcar-configuracao:
+    name: Marcação da configuração integrada
+    if: github.event.pull_request.merged == true && startsWith(github.head_ref, 'feature/')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do commit de merge na develop
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - name: Definir nome da tag
+        id: tag
+        env:
+          BRANCH_ORIGEM: ${{ github.head_ref }}
+        run: echo "nome=build-${BRANCH_ORIGEM#feature/}" >> "$GITHUB_OUTPUT"
+
+      - name: Criar ou atualizar a tag
+        env:
+          TAG: ${{ steps.tag.outputs.nome }}
+          COMMIT: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          git tag -f "$TAG" "$COMMIT"
+          git push -f origin "refs/tags/$TAG"
+          echo "Tag $TAG apontando para $COMMIT"

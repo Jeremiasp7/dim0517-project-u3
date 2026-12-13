@@ -1,0 +1,93 @@
+name: Workflow 06
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [closed]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: workflow06-marcacao-release
+  cancel-in-progress: false
+
+jobs:
+  marcar-release:
+    name: Marcação da release
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verificar branch de origem
+        id: origem
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          case "$BRANCH" in
+            release/*) tipo=release ;;
+            hotfix/*)  tipo=hotfix ;;
+            *)
+              echo "::error::A branch de origem '$BRANCH' é inválida: só release/* ou hotfix/* geram tag rel"
+              exit 1
+              ;;
+          esac
+          echo "tipo=$tipo" >> "$GITHUB_OUTPUT"
+          echo "Branch de origem: $BRANCH ($tipo)"
+
+      - name: Checkout do commit de merge na main
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+
+      - name: Calcular a próxima tag rel
+        id: tag
+        env:
+          TIPO: ${{ steps.origem.outputs.tipo }}
+          COMMIT: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          git fetch --force --tags origin
+
+          existente=$(git tag --points-at "$COMMIT" | grep -E '^rel-[0-9]+\.[0-9]+\.[0-9]+$' || true)
+          if [[ -n "$existente" ]]; then
+            echo "O commit $COMMIT já possui a tag $existente; nada a fazer."
+            echo "criar=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Ordenação numérica de cada campo (rel-1.10.0 > rel-1.9.0)
+          maior=$(git tag -l 'rel-*' \
+            | grep -E '^rel-[0-9]+\.[0-9]+\.[0-9]+$' \
+            | sed 's/^rel-//' \
+            | sort -t. -k1,1n -k2,2n -k3,3n \
+            | tail -n 1 || true)
+
+          if [[ -z "$maior" ]]; then
+            nova="rel-1.0.0"
+            echo "Nenhuma tag rel encontrada."
+          else
+            IFS=. read -r x y z <<< "$maior"
+            echo "Maior tag rel existente: rel-$maior"
+            if [[ "$TIPO" == release ]]; then
+              nova="rel-$x.$((y + 1)).0"
+            else
+              nova="rel-$x.$y.$((z + 1))"
+            fi
+          fi
+
+          echo "Nova tag: $nova"
+          echo "nome=$nova" >> "$GITHUB_OUTPUT"
+          echo "criar=true" >> "$GITHUB_OUTPUT"
+
+      - name: Criar e publicar a tag
+        if: steps.tag.outputs.criar == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.nome }}
+          COMMIT: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          git tag "$TAG" "$COMMIT"
+          git push origin "refs/tags/$TAG"
+          echo "Tag $TAG criada no commit $COMMIT"
+          echo "### Tag \`$TAG\` criada no commit \`$COMMIT\`" >> "$GITHUB_STEP_SUMMARY"
