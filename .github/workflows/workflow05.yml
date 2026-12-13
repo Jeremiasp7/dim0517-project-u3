@@ -72,7 +72,7 @@ jobs:
           status=$(curl -sS -o res.json -w '%{http_code}' -X PUT http://localhost:8080/loja/produto/123/entrada -H 'Content-Type: application/json' -d '{"quantidade":5}')
           cat res.json
           test "$status" = 200
-          jq -e '. == {"codigo":123,"estoque":99}' res.json
+          jq -e '. == {"codigo":123,"estoque":5}' res.json
 
       - name: Testar PUT saida
         run: |
@@ -87,6 +87,19 @@ jobs:
           cat res.json
           test "$status" = 201
           jq -e '. == {"total":20.00,"itens":[{"codigo":123,"quantidade":2,"subtotal":20.00,"estoque":1}]}' res.json
+
+      - name: Testar POST /loja/venda com produto repetido acima do estoque
+        run: |
+          curl -sS -f -o /dev/null -X POST http://localhost:8080/loja/produto -H 'Content-Type: application/json' -d '{"codigo":456,"preco":59.90}'
+          curl -sS -f -o /dev/null -X PUT http://localhost:8080/loja/produto/456/entrada -H 'Content-Type: application/json' -d '{"quantidade":8}'
+          status=$(curl -sS -o res.json -w '%{http_code}' -X POST http://localhost:8080/loja/venda -H 'Content-Type: application/json' -d '{"itens":[{"codigo":456,"quantidade":5},{"codigo":456,"quantidade":5}]}')
+          cat res.json
+          test "$status" = 409
+          jq -e '. == {"erro":"Estoque insuficiente para o produto 456"}' res.json
+          status=$(curl -sS -o res.json -w '%{http_code}' http://localhost:8080/loja/produto/456/estoque)
+          cat res.json
+          test "$status" = 200
+          jq -e '. == {"codigo":456,"estoque":8}' res.json
 
       - name: Mostrar logs em caso de falha
         if: failure()
