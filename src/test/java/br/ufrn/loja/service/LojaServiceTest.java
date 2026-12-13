@@ -12,6 +12,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -319,6 +320,42 @@ class LojaServiceTest {
 
         assertEquals(BigDecimal.ZERO, produto.getPreco());
         assertEquals(0, loja.consultarEstoque(123));
+    }
+
+    @ParameterizedTest
+    @EnumSource(CategoriaProduto.class)
+    void cadastraProdutoComEstoqueInicialInformado(CategoriaProduto categoria) {
+        Produto produto = loja.cadastrarProduto(123, new BigDecimal("59.90"), categoria, 20);
+
+        assertEquals(20, produto.getEstoque());
+        assertEquals(categoria, produto.getCategoria());
+        assertEquals(20, loja.consultarEstoque(123));
+    }
+
+    @Test
+    void permiteCadastroComEstoqueInicialZero() {
+        loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL, 0);
+
+        assertEquals(0, loja.consultarEstoque(123));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, -20})
+    void rejeitaCadastroComEstoqueInicialNegativoSemCriarProduto(int estoqueInicial) {
+        assertThrows(DadosInvalidosException.class,
+                () -> loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL, estoqueInicial));
+
+        assertThrows(ProdutoNaoEncontradoException.class, () -> loja.consultarEstoque(123));
+    }
+
+    @Test
+    void produtoComEstoqueInicialPodeSerVendidoSemEntrada() {
+        loja.cadastrarProduto(123, new BigDecimal("10.00"), CategoriaProduto.NORMAL, 5);
+
+        Venda venda = loja.realizarVenda(List.of(new ItemVenda(123, 3)));
+
+        assertEquals(new BigDecimal("30.00"), venda.total());
+        assertEquals(2, loja.consultarEstoque(123));
     }
 
     @ParameterizedTest
