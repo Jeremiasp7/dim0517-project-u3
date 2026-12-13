@@ -500,6 +500,67 @@ class LojaServiceTest {
         }
     }
 
+    @Test
+    void cadastroPelaApiAceitaEstoqueInicialOpcional() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/loja", new LojaController(new LojaService()));
+        server.start();
+
+        try {
+            URI baseUri = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+            HttpClient client = HttpClient.newHttpClient();
+            URI produtoUri = baseUri.resolve("/loja/produto");
+
+            HttpResponse<String> comEstoque = enviar(client, produtoUri, "POST",
+                    "{\"codigo\":123,\"preco\":59.90,\"tipo\":\"NORMAL\",\"estoque\":20}");
+            HttpResponse<String> semEstoque = enviar(client, produtoUri, "POST",
+                    "{\"codigo\":456,\"preco\":10}");
+            HttpResponse<String> consulta = enviar(client, baseUri.resolve("/loja/produto/123/estoque"), "GET", "");
+
+            assertEquals(201, comEstoque.statusCode());
+            assertEquals("{\"codigo\":123,\"preco\":59.90,\"estoque\":20,\"tipo\":\"NORMAL\"}",
+                    comEstoque.body());
+            assertEquals(201, semEstoque.statusCode());
+            assertEquals("{\"codigo\":456,\"preco\":10,\"estoque\":0,\"tipo\":\"NORMAL\"}",
+                    semEstoque.body());
+            assertEquals(200, consulta.statusCode());
+            assertEquals("{\"codigo\":123,\"estoque\":20}", consulta.body());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void cadastroPelaApiRejeitaEstoqueInicialInvalidoSemCriarProduto() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/loja", new LojaController(new LojaService()));
+        server.start();
+
+        try {
+            URI baseUri = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+            HttpClient client = HttpClient.newHttpClient();
+            URI produtoUri = baseUri.resolve("/loja/produto");
+
+            HttpResponse<String> negativo = enviar(client, produtoUri, "POST",
+                    "{\"codigo\":123,\"preco\":59.90,\"estoque\":-1}");
+            HttpResponse<String> fracionario = enviar(client, produtoUri, "POST",
+                    "{\"codigo\":123,\"preco\":59.90,\"estoque\":2.5}");
+            HttpResponse<String> texto = enviar(client, produtoUri, "POST",
+                    "{\"codigo\":123,\"preco\":59.90,\"estoque\":\"20\"}");
+            HttpResponse<String> consulta = enviar(client, baseUri.resolve("/loja/produto/123/estoque"), "GET", "");
+
+            assertEquals(400, negativo.statusCode());
+            assertEquals("{\"erro\":\"O estoque inicial deve ser maior ou igual a zero\"}", negativo.body());
+            assertEquals(400, fracionario.statusCode());
+            assertEquals("{\"erro\":\"Campo 'estoque' deve ser um inteiro\"}", fracionario.body());
+            assertEquals(400, texto.statusCode());
+            assertEquals("{\"erro\":\"Campo 'estoque' deve ser numérico\"}", texto.body());
+            assertEquals(404, consulta.statusCode());
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private HttpResponse<String> enviar(HttpClient client, URI uri, String metodo, String corpo)
             throws Exception {
         HttpRequest request = HttpRequest.newBuilder(uri)
