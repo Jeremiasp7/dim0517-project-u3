@@ -12,6 +12,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -351,6 +352,42 @@ class LojaServiceTest {
     }
 
     @ParameterizedTest
+    @EnumSource(CategoriaProduto.class)
+    void cadastraProdutoComEstoqueInicialInformado(CategoriaProduto categoria) {
+        Produto produto = loja.cadastrarProduto(123, new BigDecimal("59.90"), categoria, 20);
+
+        assertEquals(20, produto.getEstoque());
+        assertEquals(categoria, produto.getCategoria());
+        assertEquals(20, loja.consultarEstoque(123));
+    }
+
+    @Test
+    void permiteCadastroComEstoqueInicialZero() {
+        loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL, 0);
+
+        assertEquals(0, loja.consultarEstoque(123));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, -20})
+    void rejeitaCadastroComEstoqueInicialNegativoSemCriarProduto(int estoqueInicial) {
+        assertThrows(DadosInvalidosException.class,
+                () -> loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL, estoqueInicial));
+
+        assertThrows(ProdutoNaoEncontradoException.class, () -> loja.consultarEstoque(123));
+    }
+
+    @Test
+    void produtoComEstoqueInicialPodeSerVendidoSemEntrada() {
+        loja.cadastrarProduto(123, new BigDecimal("10.00"), CategoriaProduto.NORMAL, 5);
+
+        Venda venda = loja.realizarVenda(List.of(new ItemVenda(123, 3)));
+
+        assertEquals(new BigDecimal("30.00"), venda.total());
+        assertEquals(2, loja.consultarEstoque(123));
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {0, -1, -10})
     void rejeitaEntradaComQuantidadeNaoPositivaEPreservaEstoque(int quantidade) {
         loja.cadastrarProduto(123, BigDecimal.ONE, CategoriaProduto.NORMAL);
@@ -458,6 +495,67 @@ class LojaServiceTest {
                             + "\"pontuacaoPopularidade\":11},"
                             + "{\"codigo\":303,\"quantidade\":10,\"subtotal\":10,\"estoque\":0}]}",
                     venda.body());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void cadastroPelaApiAceitaEstoqueInicialOpcional() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/loja", new LojaController(new LojaService()));
+        server.start();
+
+        try {
+            URI baseUri = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+            HttpClient client = HttpClient.newHttpClient();
+            URI produtoUri = baseUri.resolve("/loja/produto");
+
+            HttpResponse<String> comEstoque = enviar(client, produtoUri, "POST",
+                    "{\"codigo\":123,\"preco\":59.90,\"tipo\":\"NORMAL\",\"estoque\":20}");
+            HttpResponse<String> semEstoque = enviar(client, produtoUri, "POST",
+                    "{\"codigo\":456,\"preco\":10}");
+            HttpResponse<String> consulta = enviar(client, baseUri.resolve("/loja/produto/123/estoque"), "GET", "");
+
+            assertEquals(201, comEstoque.statusCode());
+            assertEquals("{\"codigo\":123,\"preco\":59.90,\"estoque\":20,\"tipo\":\"NORMAL\"}",
+                    comEstoque.body());
+            assertEquals(201, semEstoque.statusCode());
+            assertEquals("{\"codigo\":456,\"preco\":10,\"estoque\":0,\"tipo\":\"NORMAL\"}",
+                    semEstoque.body());
+            assertEquals(200, consulta.statusCode());
+            assertEquals("{\"codigo\":123,\"estoque\":20}", consulta.body());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void cadastroPelaApiRejeitaEstoqueInicialInvalidoSemCriarProduto() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/loja", new LojaController(new LojaService()));
+        server.start();
+
+        try {
+            URI baseUri = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+            HttpClient client = HttpClient.newHttpClient();
+            URI produtoUri = baseUri.resolve("/loja/produto");
+
+            HttpResponse<String> negativo = enviar(client, produtoUri, "POST",
+                    "{\"codigo\":123,\"preco\":59.90,\"estoque\":-1}");
+            HttpResponse<String> fracionario = enviar(client, produtoUri, "POST",
+                    "{\"codigo\":123,\"preco\":59.90,\"estoque\":2.5}");
+            HttpResponse<String> texto = enviar(client, produtoUri, "POST",
+                    "{\"codigo\":123,\"preco\":59.90,\"estoque\":\"20\"}");
+            HttpResponse<String> consulta = enviar(client, baseUri.resolve("/loja/produto/123/estoque"), "GET", "");
+
+            assertEquals(400, negativo.statusCode());
+            assertEquals("{\"erro\":\"O estoque inicial deve ser maior ou igual a zero\"}", negativo.body());
+            assertEquals(400, fracionario.statusCode());
+            assertEquals("{\"erro\":\"Campo 'estoque' deve ser um inteiro\"}", fracionario.body());
+            assertEquals(400, texto.statusCode());
+            assertEquals("{\"erro\":\"Campo 'estoque' deve ser numérico\"}", texto.body());
+            assertEquals(404, consulta.statusCode());
         } finally {
             server.stop(0);
         }

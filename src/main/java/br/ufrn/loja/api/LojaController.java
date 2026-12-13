@@ -67,7 +67,8 @@ public class LojaController implements HttpHandler {
                 int codigo = inteiro(req, "codigo");
                 BigDecimal preco = decimal(req, "preco");
                 CategoriaProduto categoria = categoriaDoCadastro(req);
-                Produto p = service.cadastrarProduto(codigo, preco, categoria);
+                int estoqueInicial = estoqueInicialDoCadastro(req);
+                Produto p = service.cadastrarProduto(codigo, preco, categoria, estoqueInicial);
                 status = 201;
                 Map<String, Object> produtoJson = mapa("codigo", p.getCodigo(), "preco", p.getPreco(),
                         "estoque", p.getEstoque(), "tipo", p.getCategoria().name());
@@ -186,6 +187,11 @@ public class LojaController implements HttpHandler {
             throw new RequisicaoInvalidaException(
                     "Campo 'tipo' deve ser NORMAL, DESTAQUE ou IMPORTADO");
         }
+    }
+
+    private int estoqueInicialDoCadastro(Map<String, Object> req) {
+        if (!req.containsKey("estoque")) return 0;
+        return inteiro(req, "estoque");
     }
 
     @SuppressWarnings("unchecked")

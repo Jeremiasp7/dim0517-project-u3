@@ -27,8 +27,17 @@ public class LojaService {
 
     /** Cria um produto com o código, preço e categoria informados e estoque zero. */
     public synchronized Produto cadastrarProduto(int codigo, BigDecimal preco, CategoriaProduto categoriaProduto) {
+        return cadastrarProduto(codigo, preco, categoriaProduto, 0);
+    }
+
+    /** Cria um produto com o código, preço, categoria e estoque inicial informados. */
+    public synchronized Produto cadastrarProduto(int codigo, BigDecimal preco, CategoriaProduto categoriaProduto,
+                                                 int estoqueInicial) {
         if (preco == null || preco.signum() < 0) {
             throw new DadosInvalidosException("O preço deve ser maior ou igual a zero");
+        }
+        if (estoqueInicial < 0) {
+            throw new DadosInvalidosException("O estoque inicial deve ser maior ou igual a zero");
         }
         if (repositorio.buscarPorCodigo(codigo).isPresent()) {
             throw new ProdutoJaExisteException(codigo);
@@ -39,6 +48,7 @@ public class LojaService {
             case IMPORTADO -> new ProdutoImportado(codigo, preco);
             case NORMAL -> new Produto(codigo, preco, categoria);
         };
+        produto.adicionarEstoque(estoqueInicial);
         repositorio.salvar(produto);
         return produto;
     }
